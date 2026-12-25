@@ -5,6 +5,8 @@ from sqlalchemy import Boolean, String, Text, DateTime, Enum as SAEnum
 from sqlalchemy import ForeignKey
 from datetime import datetime
 from api.models.enums import UserRole, CourseStatus, ActivityType, SubmissionStatus
+from datetime import datetime, timedelta, timezone
+import secrets
 
 
 def enum_column(enum_class, name: str):
@@ -38,6 +40,11 @@ class User(Base):
     membership: Mapped[List["CourseMembership"]] = relationship(back_populates="user")
     created_activities: Mapped[List["Activity"]] = relationship(back_populates="creator")
     submissions: Mapped[List["Submission"]] = relationship(back_populates="user")
+    sessions: Mapped[list["UserSession"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+
 
 
 class Course(Base):
@@ -136,3 +143,22 @@ class Workspace(Base):
     )
     path:Mapped[str] = mapped_column(String(20), nullable=False)
 
+
+class UserSession(Base):
+    __tablename__ = "user_session"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token: Mapped[str] = mapped_column(String(64), index=True, unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    user: Mapped["User"] = relationship(back_populates="sessions")
+
+    @classmethod
+    def create_new_session(cls, user_id, days=20) -> "UserSession":
+        return cls(
+            token=secrets.token_urlsafe(32),
+            user_id=user_id,
+            expires_at=datetime.now(timezone.utc) + timedelta(days=days),
+        )
+    

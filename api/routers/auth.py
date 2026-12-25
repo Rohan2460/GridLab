@@ -1,51 +1,71 @@
 from typing import Annotated
-from fastapi import Depends, APIRouter, HTTPException, status
-from fastapi.security import OAuth2PasswordRequestForm 
-
-from api.auth import create_access_token, Token, TokenData, hash_password, user_dependency
+from fastapi import Depends, APIRouter, HTTPException, status, Request, Response
+from fastapi.responses import RedirectResponse
+from api.auth import hash_password, CurrentUser, UserData
 from api.auth import authenticate_user, get_user, CreateUserRequest, LoginFormData
-
 from api.db.session import db_dependency
-
-from api.models.Model import User as UserModel
+from api.models.Model import User, UserSession
 from datetime import datetime, timedelta, timezone
+from pydantic import BaseModel
+from sqlalchemy import select, delete
+
+
+class Status(BaseModel):
+    status: str
+    error: str | None = None
 
 
 router = APIRouter()
 
-
-@router.post("/token")
-async def login_for_access_token(form_data: LoginFormData, db: db_dependency) -> Token:
-
-    user = authenticate_user(db, form_data.username, form_data.password)
+@router.post("/login")
+def login(req: LoginFormData, response: Response, db: db_dependency) -> Status:
+    user = authenticate_user(db, req.username, req.password)
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
-            headers={"WWW-Authenticate": "Bearer"},
         )
     
-    access_token = create_access_token(
-        data={"username": user.username, "user_id": user.id, "role": user.role, "name": user.full_name}, 
+    session = UserSession.create_new_session(user.id)
+    db.add(session)
+    db.commit()
+    response.set_cookie(
+        key="token", 
+        value=session.token, 
+        secure=True, httponly=True, 
+        expires=session.expires_at.replace(tzinfo=timezone.utc)
     )
-    return Token(access_token=access_token, token_type="bearer")
+
+    return Status(status="ok")
 
 
-@router.get("/users/me/")
-async def read_users_me(current_user: user_dependency) -> TokenData:
-    return current_user
+@router.post("/logout")
+def logout(req: Request, response: Response, user: CurrentUser, db: db_dependency) :
+    token = req.cookies.get("token")
+    if token:
+        db.execute(delete(UserSession).where(UserSession.token == token))
+        db.commit()
+        response.delete_cookie(key="token", secure=True, httponly=True)
+        return Status(status="ok")
+
+    return Status(status="error", error="Not authenticated")
+
+
+@router.get("/profile")
+def get_user_profile(user: CurrentUser) -> UserData:
+    return user
 
 
 @router.post("/create_user")
-async def create_user(data: CreateUserRequest, db: db_dependency) -> Token:
+def create_user(data: CreateUserRequest, response: Response, db: db_dependency):
     
     if get_user(db, data.username):
-       raise HTTPException(status_code=400, detail="User already exists")
+       raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="User already exists")
 
     # if len(data.password) < 5:
     #     raise HTTPException( status_code=400, detail="Weak password")
 
-    user = UserModel(
+    user = User(
         username=data.username,
         hashed_password=hash_password(data.password),
         full_name=data.full_name,
@@ -53,18 +73,13 @@ async def create_user(data: CreateUserRequest, db: db_dependency) -> Token:
         role=data.role,
         created_at=datetime.now()
     )
-
     db.add(user)
+
     try:
         db.commit()
     except Exception as e:
         db.rollback()
         print(e)
-        raise HTTPException(409)
-    db.refresh(user)
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR)   
 
-    access_token = create_access_token(
-        {"username": user.username, "user_id": user.id, "role": user.role, "name": user.full_name}
-    )
-
-    return Token(access_token=access_token, token_type="bearer")
+    return Status(status="ok")

@@ -1,7 +1,6 @@
 import errno
 import json
 import os
-
 from fastapi import FastAPI, Request, Depends, HTTPException, WebSocket
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -22,10 +21,12 @@ BASE_DIR = Path(__file__).resolve().parent
 
 app = FastAPI()
 
+# TODO: is this needed ?
 app.mount("/static", StaticFiles(directory= BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory= BASE_DIR / "templates")
 
 
+app.include_router(auth.router, tags=["auth"])
 app.include_router(course.router, prefix="/courses", tags=["course"])
 app.include_router(activity.router, prefix="/activities", tags=["activity"])
 # app.include_router(workspace.router, prefix="/workspaces", tags=["workspace"])
@@ -81,4 +82,3 @@ async def terminal_websocket(ws: WebSocket):
         loop.remove_reader(terminal.fd)
         await terminal.close()
 
-app.include_router(auth.router)

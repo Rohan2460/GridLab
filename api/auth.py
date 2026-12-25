@@ -2,13 +2,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, APIRouter, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi import Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer
 from jwt.exceptions import InvalidTokenError
 from pwdlib import PasswordHash
 from pydantic import BaseModel
 
-from api.db.session import db_dependency
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 
@@ -22,7 +21,9 @@ SECRET_KEY = "09d25e094faa6ca2556c818166b7a9563b93f7099f6f0f4caa6cf63b88e8d3e7"
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 15
 
-
+class LoginFormData(BaseModel):
+    username: str
+    password: str
 
 class Token(BaseModel):
     access_token: str
@@ -58,6 +59,8 @@ password_hash = PasswordHash.recommended()
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
 
+def hash_password(password: str) -> str:
+    return password_hash.hash(password)
 
 def verify_password(plain_password, hashed_password):
     return password_hash.verify(plain_password, hashed_password)
@@ -109,3 +112,6 @@ async def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]) -> Tok
         raise credentials_exception
     
     return token_data
+
+
+user_dependency = Annotated[TokenData, Depends(get_current_user)]

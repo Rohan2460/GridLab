@@ -1,9 +1,9 @@
 from typing import Annotated
 from fastapi import Depends, APIRouter, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi.security import OAuth2PasswordRequestForm 
 
-from api.auth import create_access_token, Token, TokenData, password_hash
-from api.auth import authenticate_user, get_current_user, get_user, CreateUserRequest
+from api.auth import create_access_token, Token, TokenData, hash_password, user_dependency
+from api.auth import authenticate_user, get_user, CreateUserRequest, LoginFormData
 
 from api.db.session import db_dependency
 
@@ -15,7 +15,7 @@ router = APIRouter()
 
 
 @router.post("/token")
-async def login_for_access_token(form_data: Annotated[OAuth2PasswordRequestForm, Depends()], db: db_dependency) -> Token:
+async def login_for_access_token(form_data: LoginFormData, db: db_dependency) -> Token:
 
     user = authenticate_user(db, form_data.username, form_data.password)
     if not user:
@@ -32,7 +32,7 @@ async def login_for_access_token(form_data: Annotated[OAuth2PasswordRequestForm,
 
 
 @router.get("/users/me/")
-async def read_users_me(current_user: Annotated[TokenData, Depends(get_current_user)],) -> TokenData:
+async def read_users_me(current_user: user_dependency) -> TokenData:
     return current_user
 
 
@@ -47,7 +47,7 @@ async def create_user(data: CreateUserRequest, db: db_dependency) -> Token:
 
     user = UserModel(
         username=data.username,
-        hashed_password=password_hash.hash(data.password),
+        hashed_password=hash_password(data.password),
         full_name=data.full_name,
         email=data.email,
         role=data.role,

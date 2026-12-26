@@ -1,40 +1,26 @@
-const courses: string[] = [
-    "ABC1 - C Programming",
-    "ABC2 - Databases",
-    "AB11 - Java Programming"
-]
-
-const assignmets: string[] = [
-    "Write a simple c program",
-    "Implement C program to add 2 numbers",
-]
+// import { useAuth } from "../auth"
+import { coursesApi } from "../api/courses"
+import { useApi } from "../hooks/useApi"
 
 
 export default function Student() {
-    const listCourses = courses.map(course => 
-        <li><p> {course} </p></li>
-    )
-
-    const listActivites = assignmets.map(item =>
-        <li><p> {item} </p></li>
-    )
-
+    const { data: courses, error, isLoading } = useApi(coursesApi.list);
+    if (isLoading) return <p>Loading…</p>;
+    if (error) return <p role="alert">{error.message}</p>;
+    
+    
     return (
         <>
-            <h1>Studnet Page</h1>
-            
+            <h1>Student Page</h1>
             <div className="course-list">
-                <p>Courses</p>
+                <p>My Courses</p>
                 <ul>
-                    {listCourses}
+                    {courses?.map((course) => (<li key={course.id}>  {course.title}</li>))}
                 </ul>
             </div>
-
             <div className="activites">
-                <p>Activites</p>
-                <ul>
-                    {listActivites}
-                </ul>
+               <p>Activites in each course</p>
+                {/* <ul>{listActivites}</ul> */}
             </div>
         </>
     ); 

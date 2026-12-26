@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 from api.models.Model import User, UserSession, UserRole
-from api.db.session import db_dependency
+from api.db.session import DBSession
 
 
 class LoginFormData(BaseModel):
@@ -54,7 +54,7 @@ def authenticate_user(db, username: str, password: str) -> UserData | None:
         return None
     return user
 
-def get_current_user(request: Request, db: db_dependency) -> UserData:
+def get_current_user(request: Request, db: DBSession) -> UserData:
 
     exception = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
     token = request.cookies.get("token")

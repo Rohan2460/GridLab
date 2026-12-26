@@ -3,7 +3,7 @@ from fastapi import Depends, APIRouter, HTTPException, status, Request, Response
 from fastapi.responses import RedirectResponse
 from api.auth import hash_password, CurrentUser, UserData
 from api.auth import authenticate_user, get_user, CreateUserRequest, LoginFormData
-from api.db.session import db_dependency
+from api.db.session import DBSession
 from api.models.Model import User, UserSession
 from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel
@@ -15,10 +15,11 @@ class Status(BaseModel):
     error: str | None = None
 
 
+
 router = APIRouter()
 
 @router.post("/login")
-def login(req: LoginFormData, response: Response, db: db_dependency) -> Status:
+def login(req: LoginFormData, response: Response, db: DBSession) -> Status:
     user = authenticate_user(db, req.username, req.password)
     if not user:
         raise HTTPException(
@@ -40,7 +41,7 @@ def login(req: LoginFormData, response: Response, db: db_dependency) -> Status:
 
 
 @router.post("/logout")
-def logout(req: Request, response: Response, user: CurrentUser, db: db_dependency) :
+def logout(req: Request, response: Response, user: CurrentUser, db: DBSession) :
     token = req.cookies.get("token")
     if token:
         db.execute(delete(UserSession).where(UserSession.token == token))
@@ -57,7 +58,7 @@ def get_user_profile(user: CurrentUser) -> UserData:
 
 
 @router.post("/create_user")
-def create_user(data: CreateUserRequest, response: Response, db: db_dependency):
+def create_user(data: CreateUserRequest, response: Response, db: DBSession):
     
     if get_user(db, data.username):
        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="User already exists")
@@ -83,3 +84,5 @@ def create_user(data: CreateUserRequest, response: Response, db: db_dependency):
         raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR)   
 
     return Status(status="ok")
+
+# TODO: get rid of status returns ??? 

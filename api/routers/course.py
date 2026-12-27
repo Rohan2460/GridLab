@@ -1,20 +1,15 @@
-from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
 from sqlalchemy import select
-from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+
 from api.models import Course, User, CourseMembership, UserRole
 from api.schemas.course import CourseResponse, CourseCreate
-from api.schemas.user import UserResponse
-from api.db.session import get_db, DBSession
+from api.schemas.user import UserData
+from api.db.session import DBSession
 from api.auth import CurrentUser
-from pydantic import BaseModel
-
-from api.common import Status
-from api.exceptions import BadRequest, Forbidden, NotFound, Unauthorized, Conflict
-
-
-# TODO: need a copy pastable import list aaaaaaaaaaaaaaaaahhhhhh
+from api.common import StatusResponse
+import api.exceptions as Fail
 
 
 router = APIRouter(prefix="/courses")
@@ -24,7 +19,8 @@ def list_courses(db: DBSession, user: CurrentUser):
     courses = db.scalars(select(Course)).all()
     return courses
 
-@router.get("/me", response_model=list[CourseResponse])
+
+@router.get("/mine", response_model=list[CourseResponse])
 def get_enrolled_courses(db: DBSession, user: CurrentUser):
 
     courses = db.scalars(
@@ -32,7 +28,6 @@ def get_enrolled_courses(db: DBSession, user: CurrentUser):
         .join(CourseMembership, CourseMembership.course_id == Course.id)
         .where(CourseMembership.user_id == user.id)
     ).all()
-    
     return courses
 
 
@@ -40,29 +35,27 @@ def get_enrolled_courses(db: DBSession, user: CurrentUser):
 def create_course(data: CourseCreate, db: DBSession):
     course = Course(**data.model_dump())
     db.add(course)
-
     try:
         db.commit()
-    except Exception as e:
-        db.rollback()
+    except IntegrityError as e:
         print(e)
-        raise Conflict()
+        db.rollback()
+        raise Fail.Conflict("Course already exists")
+    
     db.refresh(course)
-
     return course
 
 
 @router.get("/{course_id}", response_model=CourseResponse)
 def get_course(course_id: int, db: DBSession):
     course = db.get(Course, course_id)
-
     if not course:
-        raise NotFound()
+        raise Fail.NotFound()
 
     return course
 
 
-@router.get("/{course_id}/members", response_model=list[UserResponse])
+@router.get("/{course_id}/members", response_model=list[UserData])
 def get_member(course_id: int, db:DBSession):
     stmt = (
         select(User)
@@ -79,17 +72,14 @@ class CourseEnrollReq(BaseModel):
 
 
 @router.post("/{course_id}/enroll")
-def enroll_for_course(course_id: int, db:DBSession, user: CurrentUser) -> Status:
+def enroll_for_course(course_id: int, db:DBSession, user: CurrentUser) -> StatusResponse:
 
     if user.role != UserRole.STUDENT:
-        raise Conflict()
+        raise Fail.Conflict("Only students can enroll")
     
-    # TODO: Standardize the return error   
-
     course = db.get(Course, course_id)
     if not course:
-        raise NotFound("Course not found")
-
+        raise Fail.NotFound("Course not found")
 
     enroll = CourseMembership(user_id=user.id, course_id=course_id)
     db.add(enroll)
@@ -97,9 +87,9 @@ def enroll_for_course(course_id: int, db:DBSession, user: CurrentUser) -> Status
         db.commit()
     except IntegrityError:  
         db.rollback()
-        raise HTTPException(409, "Already enrolled")
+        raise Fail.Conflict("Already enrolled")
 
-    return Status()
+    return StatusResponse()
 
 
 #  Bulk enroll

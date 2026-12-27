@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 from api.models.Model import User, UserSession, UserRole
 from api.db.session import DBSession
+from api.schemas.user import UserData
 
 
 class LoginFormData(BaseModel):
@@ -14,21 +15,13 @@ class LoginFormData(BaseModel):
     password: str
 
 # TODO: UserRole is in db enums, maybe change this to somewhere appropriate 
+
 class CreateUserRequest(BaseModel):
     username: str
     password: str
     full_name: str
     email: str | None = None
     role: UserRole 
-
-
-class UserData(BaseModel):
-    id: int
-    username: str
-    email: str | None = None
-    full_name: str | None = None
-    role: UserRole
-    disabled: bool | None = None
 
 
 password_hash = PasswordHash.recommended()

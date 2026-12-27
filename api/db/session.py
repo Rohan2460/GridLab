@@ -1,5 +1,6 @@
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base, Session
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from typing import Annotated
 from fastapi import Depends
 
@@ -11,10 +12,8 @@ SessionLocal = sessionmaker(engine)
 Base = declarative_base()
 
 def get_db():
-    db = SessionLocal()
-    try:
+    with SessionLocal() as db:
         yield db
-    finally:
-        db.close()
+
         
 DBSession = Annotated[Session, Depends(get_db)]

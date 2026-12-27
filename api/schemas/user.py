@@ -1,11 +1,12 @@
 from pydantic import BaseModel, ConfigDict, Field
 from api.models import User, UserRole
 
-# TODO: remove this and use one in auth
-class UserResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
 
+class UserData(BaseModel):
     id: int
     username: str
-    full_name: str
+    email: str | None = None
+    full_name: str | None = None
     role: UserRole
+    disabled: bool | None = None
+    

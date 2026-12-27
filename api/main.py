@@ -28,7 +28,7 @@ templates = Jinja2Templates(directory= BASE_DIR / "templates")
 
 app.include_router(auth.router, tags=["auth"])
 app.include_router(course.router, tags=["course"])
-app.include_router(activity.router, prefix="/activities", tags=["activity"])
+app.include_router(activity.router, tags=["activity"])
 # app.include_router(workspace.router, prefix="/workspaces", tags=["workspace"])
 
 

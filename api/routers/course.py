@@ -9,6 +9,11 @@ from api.schemas.user import UserData
 from api.db.session import DBSession
 from api.auth import CurrentUser
 from api.common import StatusResponse
+from api.permissions import (
+    forbidden,
+    my_courses_filter,
+    require_course_access,
+)
 import api.exceptions as Fail
 
 
@@ -23,17 +28,17 @@ def list_courses(db: DBSession, user: CurrentUser):
 @router.get("/mine", response_model=list[CourseResponse])
 def get_enrolled_courses(db: DBSession, user: CurrentUser):
 
-    courses = db.scalars(
-        select(Course)
-        .join(CourseMembership, CourseMembership.course_id == Course.id)
-        .where(CourseMembership.user_id == user.id)
-    ).all()
+    courses = db.scalars(select(Course).where(my_courses_filter(user))).all()
     return courses
 
 
 @router.post("", response_model=CourseResponse)
-def create_course(data: CourseCreate, db: DBSession):
-    course = Course(**data.model_dump())
+def create_course(data: CourseCreate, db: DBSession, user: CurrentUser):
+    if user.role != UserRole.INSTRUCTOR:
+        raise forbidden("Only instructors can create courses")
+
+    # The creator becomes the course instructor
+    course = Course(**data.model_dump(), instructor_id=user.id)
     db.add(course)
     try:
         db.commit()
@@ -47,7 +52,7 @@ def create_course(data: CourseCreate, db: DBSession):
 
 
 @router.get("/{course_id}", response_model=CourseResponse)
-def get_course(course_id: int, db: DBSession):
+def get_course(course_id: int, db: DBSession, user: CurrentUser):
     course = db.get(Course, course_id)
     if not course:
         raise Fail.NotFound()
@@ -56,7 +61,12 @@ def get_course(course_id: int, db: DBSession):
 
 
 @router.get("/{course_id}/members", response_model=list[UserData])
-def get_member(course_id: int, db:DBSession):
+def get_member(course_id: int, db:DBSession, user: CurrentUser):
+    course = db.get(Course, course_id)
+    if not course:
+        raise Fail.NotFound("Course not found")
+    require_course_access(db, course, user)
+
     stmt = (
         select(User)
         .join(CourseMembership)

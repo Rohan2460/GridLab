@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse
 from pathlib import Path
 from sqlalchemy import select
 from .models import *
-from .routers import course, activity, workspace, auth
+from .routers import course, activity, workspace, auth, users
 from typing import Annotated
 import asyncio
 import sys
@@ -27,8 +27,10 @@ templates = Jinja2Templates(directory= BASE_DIR / "templates")
 
 
 app.include_router(auth.router, tags=["auth"])
+app.include_router(users.router, tags=["users"])
 app.include_router(course.router, tags=["course"])
 app.include_router(activity.router, tags=["activity"])
+
 # app.include_router(workspace.router, prefix="/workspaces", tags=["workspace"])
 
 

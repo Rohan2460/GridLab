@@ -1,10 +1,10 @@
-// import { useAuth } from "../auth"
+import { Link } from "react-router";
 import { coursesApi } from "../api/courses"
 import { useApi } from "../hooks/useApi"
 
 
 export default function Student() {
-    const { data: courses, error, isLoading } = useApi(coursesApi.list);
+    const { data: courses, error, isLoading } = useApi(coursesApi.list_mine);
     if (isLoading) return <p>Loading…</p>;
     if (error) return <p role="alert">{error.message}</p>;
     
@@ -15,12 +15,12 @@ export default function Student() {
             <div className="course-list">
                 <p>My Courses</p>
                 <ul>
-                    {courses?.map((course) => (<li key={course.id}>  {course.title}</li>))}
+                    {courses?.map((course) => (
+                        <li key={course.id}>
+                            <Link to={`/courses/${course.id}`}>{course.title}</Link>
+                        </li>
+                    ))}
                 </ul>
-            </div>
-            <div className="activites">
-               <p>Activites in each course</p>
-                {/* <ul>{listActivites}</ul> */}
             </div>
         </>
     ); 

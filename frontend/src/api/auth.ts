@@ -24,6 +24,15 @@ export type NewUser = {
     email?: string | null;
 };
 
+export type UpdateUser = {
+    username?: string;
+    password?: string;
+    full_name?: string;
+    role?: UserRole;
+    email?: string | null;
+    disabled?: boolean;
+};
+
 type LoginResponse = { status: string; error?: string | null };
 
 export const authApi = {
@@ -34,4 +43,8 @@ export const authApi = {
     logout: () => api.post<void>('/logout'),
     getProfile: () => api.get<User>('/profile'),
     createUser: (newUser: NewUser) => api.post<void>('/create_user', newUser),
+    list_users: () => api.get<User[]>('/users'),
+    updateUser: (userId: number, data: UpdateUser) =>
+        api.patch<User>(`/users/${userId}`, data),
+    deleteUser: (userId: number) => api.delete<void>(`/users/${userId}`),
 };

@@ -2,9 +2,9 @@ import { useState, type SubmitEvent } from "react";
 import { Link } from "react-router";
 import { coursesApi, type Course, type CourseStatus } from "../api/courses";
 import { useAuth } from "../auth";
+import CourseFormFields from "../components/CourseFormFields";
 import { useApi } from "../hooks/useApi";
-
-const COURSE_STATUSES: CourseStatus[] = ["upcoming", "live", "completed"];
+import { useMutation } from "../hooks/useMutation";
 
 function readCourseForm(form: FormData) {
     return {
@@ -14,7 +14,7 @@ function readCourseForm(form: FormData) {
     };
 }
 
-export default function Instructor() {
+export default function CourseManagement() {
     const { user } = useAuth();
     const isAdmin = user?.role === "admin";
     const isInstructor = user?.role === "instructor";
@@ -22,44 +22,44 @@ export default function Instructor() {
     // Instructors see the courses they teach; admins can see every course.
     const request = isAdmin ? coursesApi.list_all : coursesApi.list_mine;
     const { data: courses, error, isLoading, reload } = useApi(request);
+    const {
+        run: mutate,
+        error: mutationError,
+        isPending: isSaving,
+    } = useMutation();
 
     const [editingCourse, setEditingCourse] = useState<Course | null>(null);
-    const [mutationError, setMutationError] = useState<string | null>(null);
 
-    async function handleCreate(event: SubmitEvent<HTMLFormElement>) {
+    function handleCreate(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
         const formElement = event.currentTarget;
-        setMutationError(null);
-        try {
-            await coursesApi.create(readCourseForm(new FormData(formElement)));
-            formElement.reset();
-            reload();
-        } catch (caught) {
-            setMutationError((caught as Error).message);
-        }
+        const course = readCourseForm(new FormData(formElement));
+
+        mutate(
+            () => coursesApi.create(course),
+            () => {
+                formElement.reset();
+                reload();
+            },
+        );
     }
 
-    async function handleUpdate(event: SubmitEvent<HTMLFormElement>, courseId: number) {
+    function handleUpdate(event: SubmitEvent<HTMLFormElement>, courseId: number) {
         event.preventDefault();
-        setMutationError(null);
-        try {
-            await coursesApi.update(courseId, readCourseForm(new FormData(event.currentTarget)));
-            setEditingCourse(null);
-            reload();
-        } catch (caught) {
-            setMutationError((caught as Error).message);
-        }
+        const update = readCourseForm(new FormData(event.currentTarget));
+
+        mutate(
+            () => coursesApi.update(courseId, update),
+            () => {
+                setEditingCourse(null);
+                reload();
+            },
+        );
     }
 
-    async function handleDelete(courseId: number) {
+    function handleDelete(courseId: number) {
         if (!window.confirm("Delete this course and all its activities?")) return;
-        setMutationError(null);
-        try {
-            await coursesApi.delete(courseId);
-            reload();
-        } catch (caught) {
-            setMutationError((caught as Error).message);
-        }
+        mutate(() => coursesApi.delete(courseId), reload);
     }
 
     if (isLoading) return <p>Loading…</p>;
@@ -69,33 +69,24 @@ export default function Instructor() {
         <>
             <h1>{isAdmin ? "Admin Page" : "Instructor Page"}</h1>
 
-            {isInstructor && (
+            {(isAdmin || isInstructor) && (
                 <p>
-                    <Link to="/instructor/students">Users Management</Link>
-                </p>
-            )}
-            {isAdmin && (
-                <p>
-                    <Link to="/admin/users">Users Management</Link>
+                    <Link to={isAdmin ? "/admin/users" : "/instructor/students"}>
+                        Users Management
+                    </Link>
                 </p>
             )}
 
-            {mutationError && <p role="alert">{mutationError}</p>}
+            {mutationError && <p role="alert">{mutationError.message}</p>}
 
             {isInstructor && (
                 <section className="create-course">
                     <h2>Create Course</h2>
                     <form onSubmit={handleCreate}>
-                        <input name="code" placeholder="Course code" required />
-                        <input name="title" placeholder="Course title" required />
-                        <select name="status" defaultValue="upcoming">
-                            {COURSE_STATUSES.map((status) => (
-                                <option key={status} value={status}>
-                                    {status}
-                                </option>
-                            ))}
-                        </select>
-                        <button type="submit">Create Course</button>
+                        <CourseFormFields />
+                        <button type="submit" disabled={isSaving}>
+                            Create Course
+                        </button>
                     </form>
                 </section>
             )}
@@ -111,24 +102,10 @@ export default function Instructor() {
                                         key={`edit-${course.id}`}
                                         onSubmit={(event) => handleUpdate(event, course.id)}
                                     >
-                                        <input
-                                            name="code"
-                                            defaultValue={course.code}
-                                            required
-                                        />
-                                        <input
-                                            name="title"
-                                            defaultValue={course.title}
-                                            required
-                                        />
-                                        <select name="status" defaultValue={course.status}>
-                                            {COURSE_STATUSES.map((status) => (
-                                                <option key={status} value={status}>
-                                                    {status}
-                                                </option>
-                                            ))}
-                                        </select>
-                                        <button type="submit">Save</button>
+                                        <CourseFormFields course={course} />
+                                        <button type="submit" disabled={isSaving}>
+                                            Save
+                                        </button>
                                         <button
                                             type="button"
                                             onClick={() => setEditingCourse(null)}
@@ -149,10 +126,11 @@ export default function Instructor() {
                                                 onClick={() => setEditingCourse(course)}
                                             >
                                                 Edit
-                                            </button>
+                                            </button>{" "}
                                             <button
                                                 type="button"
                                                 onClick={() => handleDelete(course.id)}
+                                                disabled={isSaving}
                                             >
                                                 Delete
                                             </button>

@@ -1,6 +1,7 @@
 
 .app {
-    height: 100vh;
+    flex: 1;
+    min-height: 0;
 
     display: grid;
     grid-template-rows: 50px minmax(0, 1fr) 25px;

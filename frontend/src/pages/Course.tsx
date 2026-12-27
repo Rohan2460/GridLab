@@ -2,19 +2,11 @@ import { useCallback, useState, type SubmitEvent } from "react";
 import { Link, useParams } from "react-router";
 import { activityApi, type Activity, type ActivityType } from "../api/activity";
 import { coursesApi, type CourseMember } from "../api/courses";
-import { useAuth } from "../auth";
-import StudentDetails from "../components/StudentDetails";
+import { homePathForRole, useAuth } from "../auth";
+import ActivityFormFields from "../components/ActivityFormFields";
+import UserListItem from "../components/UserListItem";
 import { useApi } from "../hooks/useApi";
-
-const ACTIVITY_TYPES: ActivityType[] = ["programming", "exam", "quiz"];
-
-function toDateTimeLocal(iso: string | null): string {
-    if (!iso) return "";
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return "";
-    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-    return local.toISOString().slice(0, 16);
-}
+import { useMutation } from "../hooks/useMutation";
 
 function readActivityForm(form: FormData) {
     const description = String(form.get("description") ?? "").trim();
@@ -32,12 +24,7 @@ export default function Course() {
     const { user } = useAuth();
     const courseId = Number(params.courseId);
     const isInstructor = user?.role === "instructor";
-    const backPath =
-        user?.role === "admin"
-            ? "/admin"
-            : user?.role === "instructor"
-              ? "/instructor"
-              : "/student";
+    const backPath = homePathForRole(user?.role);
 
     const loadCourse = useCallback(() => coursesApi.get(courseId), [courseId]);
     const loadActivities = useCallback(
@@ -71,76 +58,70 @@ export default function Course() {
         error: studentsError,
         isLoading: studentsLoading,
     } = useApi(loadStudents);
+    const {
+        run: mutate,
+        error: mutationError,
+        isPending,
+    } = useMutation();
 
     const [editingActivity, setEditingActivity] = useState<Activity | null>(null);
-    const [mutationError, setMutationError] = useState<string | null>(null);
     const [openStudentId, setOpenStudentId] = useState<number | null>(null);
     const [studentToAdd, setStudentToAdd] = useState("");
 
-    async function handleCreateActivity(event: SubmitEvent<HTMLFormElement>) {
+    function handleCreateActivity(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
         const formElement = event.currentTarget;
-        setMutationError(null);
-        try {
-            await activityApi.create(courseId, readActivityForm(new FormData(formElement)));
-            formElement.reset();
-            reloadActivities();
-        } catch (caught) {
-            setMutationError((caught as Error).message);
-        }
+        const activity = readActivityForm(new FormData(formElement));
+
+        mutate(
+            () => activityApi.create(courseId, activity),
+            () => {
+                formElement.reset();
+                reloadActivities();
+            },
+        );
     }
 
-    async function handleUpdateActivity(
+    function handleUpdateActivity(
         event: SubmitEvent<HTMLFormElement>,
         activityId: number,
     ) {
         event.preventDefault();
-        setMutationError(null);
-        try {
-            await activityApi.update(
-                activityId,
-                readActivityForm(new FormData(event.currentTarget)),
-            );
-            setEditingActivity(null);
-            reloadActivities();
-        } catch (caught) {
-            setMutationError((caught as Error).message);
-        }
+        const update = readActivityForm(new FormData(event.currentTarget));
+
+        mutate(
+            () => activityApi.update(activityId, update),
+            () => {
+                setEditingActivity(null);
+                reloadActivities();
+            },
+        );
     }
 
-    async function handleDeleteActivity(activity: Activity) {
+    function handleDeleteActivity(activity: Activity) {
         if (!window.confirm(`Delete activity "${activity.title}"?`)) return;
-        setMutationError(null);
-        try {
-            await activityApi.delete(activity.id);
-            reloadActivities();
-        } catch (caught) {
-            setMutationError((caught as Error).message);
-        }
+        mutate(() => activityApi.delete(activity.id), reloadActivities);
     }
 
-    async function handleAddStudent() {
+    function handleAddStudent() {
         const studentId = Number(studentToAdd);
         if (!studentId) return;
-        setMutationError(null);
-        try {
-            await coursesApi.addStudent(courseId, studentId);
-            setStudentToAdd("");
-            reloadMembers();
-        } catch (caught) {
-            setMutationError((caught as Error).message);
-        }
+
+        mutate(
+            () => coursesApi.addStudent(courseId, studentId),
+            () => {
+                setStudentToAdd("");
+                reloadMembers();
+            },
+        );
     }
 
-    async function handleRemoveStudent(student: CourseMember) {
+    function handleRemoveStudent(student: CourseMember) {
         if (!window.confirm(`Remove ${student.username} from this course?`)) return;
-        setMutationError(null);
-        try {
-            await coursesApi.removeStudent(courseId, student.id);
-            reloadMembers();
-        } catch (caught) {
-            setMutationError((caught as Error).message);
-        }
+        mutate(
+            () => coursesApi.removeStudent(courseId, student.id),
+            reloadMembers,
+        );
     }
 
     if (
@@ -156,9 +137,9 @@ export default function Course() {
     if (isInstructor && studentsError) return <p role="alert">{studentsError.message}</p>;
 
     const enrolledStudents = (members ?? []).filter((member) => member.role === "student");
+    const enrolledIds = new Set(enrolledStudents.map((student) => student.id));
     const availableStudents = (allStudents ?? []).filter(
-        (student) =>
-            !enrolledStudents.some((enrolled) => enrolled.id === student.id),
+        (student) => !enrolledIds.has(student.id),
     );
 
     return (
@@ -168,23 +149,16 @@ export default function Course() {
             </p>
             <h1>{course?.title ?? `Course ${courseId}`}</h1>
 
-            {mutationError && <p role="alert">{mutationError}</p>}
+            {mutationError && <p role="alert">{mutationError.message}</p>}
 
             {isInstructor && (
                 <section className="create-activity">
                     <h2>Create Activity</h2>
                     <form onSubmit={handleCreateActivity}>
-                        <select name="type" defaultValue="programming">
-                            {ACTIVITY_TYPES.map((type) => (
-                                <option key={type} value={type}>
-                                    {type}
-                                </option>
-                            ))}
-                        </select>
-                        <input name="title" placeholder="Activity title" required />
-                        <textarea name="description" placeholder="Description" />
-                        <input type="datetime-local" name="due_on" />
-                        <button type="submit">Create Activity</button>
+                        <ActivityFormFields />
+                        <button type="submit" disabled={isPending}>
+                            Create Activity
+                        </button>
                     </form>
                 </section>
             )}
@@ -202,28 +176,10 @@ export default function Course() {
                                             handleUpdateActivity(event, activity.id)
                                         }
                                     >
-                                        <select name="type" defaultValue={activity.type}>
-                                            {ACTIVITY_TYPES.map((type) => (
-                                                <option key={type} value={type}>
-                                                    {type}
-                                                </option>
-                                            ))}
-                                        </select>
-                                        <input
-                                            name="title"
-                                            defaultValue={activity.title}
-                                            required
-                                        />
-                                        <textarea
-                                            name="description"
-                                            defaultValue={activity.description ?? ""}
-                                        />
-                                        <input
-                                            type="datetime-local"
-                                            name="due_on"
-                                            defaultValue={toDateTimeLocal(activity.due_on)}
-                                        />
-                                        <button type="submit">Save</button>
+                                        <ActivityFormFields activity={activity} />
+                                        <button type="submit" disabled={isPending}>
+                                            Save
+                                        </button>
                                         <button
                                             type="button"
                                             onClick={() => setEditingActivity(null)}
@@ -248,10 +204,11 @@ export default function Course() {
                                                 onClick={() => setEditingActivity(activity)}
                                             >
                                                 Edit
-                                            </button>
+                                            </button>{" "}
                                             <button
                                                 type="button"
                                                 onClick={() => handleDeleteActivity(activity)}
+                                                disabled={isPending}
                                             >
                                                 Delete
                                             </button>
@@ -275,25 +232,31 @@ export default function Course() {
                                 const isOpen = openStudentId === student.id;
                                 return (
                                     <li key={student.id}>
-                                        <strong>{student.username}</strong>
-                                        {student.full_name
-                                            ? ` (${student.full_name})`
-                                            : ""}{" "}
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                setOpenStudentId(isOpen ? null : student.id)
+                                        <UserListItem
+                                            user={student}
+                                            isOpen={isOpen}
+                                            onToggle={() =>
+                                                setOpenStudentId(
+                                                    isOpen ? null : student.id,
+                                                )
                                             }
-                                        >
-                                            {isOpen ? "Hide details" : "View details"}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => handleRemoveStudent(student)}
-                                        >
-                                            Remove
-                                        </button>
-                                        {isOpen && <StudentDetails student={student} />}
+                                            label={
+                                                student.full_name
+                                                    ? `(${student.full_name})`
+                                                    : null
+                                            }
+                                            actions={
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        handleRemoveStudent(student)
+                                                    }
+                                                    disabled={isPending}
+                                                >
+                                                    Remove
+                                                </button>
+                                            }
+                                        />
                                     </li>
                                 );
                             })}
@@ -308,19 +271,22 @@ export default function Course() {
                             <select
                                 value={studentToAdd}
                                 onChange={(event) => setStudentToAdd(event.target.value)}
+                                disabled={isPending}
                             >
                                 <option value="">Select student</option>
                                 {availableStudents.map((student) => (
                                     <option key={student.id} value={student.id}>
                                         {student.username}
-                                        {student.full_name ? ` (${student.full_name})` : ""}
+                                        {student.full_name
+                                            ? ` (${student.full_name})`
+                                            : ""}
                                     </option>
                                 ))}
                             </select>{" "}
                             <button
                                 type="button"
                                 onClick={handleAddStudent}
-                                disabled={!studentToAdd}
+                                disabled={!studentToAdd || isPending}
                             >
                                 Add Student
                             </button>

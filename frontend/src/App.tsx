@@ -1,54 +1,61 @@
-import { useAuth } from './auth';
-import { Routes, Route } from "react-router";
-import  Login  from './pages/Login.tsx'
-import Workspace from './pages/Workspace.tsx'
-import Student from './pages/Student.tsx'
-import Course from './pages/Course.tsx'
-import Instructor from './pages/Instructor.tsx'
-import Admin from './pages/Admin.tsx'
-import UserManagement from './pages/UserManagement.tsx'
-import AdminUsers from './pages/AdminUsers.tsx'
-import LoginForm from './pages/Login.tsx';
+import { Navigate, Route, Routes, useLocation } from "react-router";
+import { homePathForRole, useAuth } from "./auth";
+import Navbar from "./components/Navbar";
+import Admin from "./pages/Admin";
+import AdminUsers from "./pages/AdminUsers";
+import Course from "./pages/Course";
+import Instructor from "./pages/Instructor";
+import Login from "./pages/Login";
+import Profile from "./pages/Profile";
+import Student from "./pages/Student";
+import UserManagement from "./pages/UserManagement";
+import Workspace from "./pages/Workspace";
 
-function Index() {
-    const { status, user, logout, refreshUser } = useAuth();
-    
-    if (status === 'loading') return <p>Loading…</p>;
-    if (status === 'error') {
-        return <button onClick={() => refreshUser().catch(() => {})}>Retry</button>;
+function HomeRedirect() {
+    const { status, user, refreshUser } = useAuth();
+
+    if (status === "loading") return <p>Loading…</p>;
+    if (status === "error") {
+        return (
+            <button
+                type="button"
+                className="button button-primary"
+                onClick={() => refreshUser().catch(() => {})}
+            >
+                Retry
+            </button>
+        );
     }
-    if (status === 'unauthenticated') return <LoginForm />;
-    
-    return (
-        <div>
-            <h1>Home page</h1>
-            <p> Status: {status} | User: {user.username} ({user.full_name})</p>
-            
-            <ul>
-                <li><a href="/workspace">workspace</a></li>
-                <li><a href="/login">login</a></li>
-                {user.role === 'student' && <li><a href="/student">student</a></li>}
-                {user.role === 'instructor' && <li><a href="/instructor">instructor</a></li>}
-                {user.role === 'admin' && <li><a href="/admin">admin</a></li>}
-            </ul>
-            <button onClick={() => logout().catch((e) => alert(e.message))}>Log out</button>
-        </div>
-    );
+    if (status === "unauthenticated" || !user) {
+        return <Navigate to="/login" replace />;
+    }
+    return <Navigate to={homePathForRole(user.role)} replace />;
 }
 
 export default function App() {
-    return (
-        <Routes>
-            <Route path="/" element={<Index />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/workspace" element={<Workspace />} />
-            <Route path="/student" element={<Student />} />
-            <Route path="/instructor" element={<Instructor />} />
-            <Route path="/instructor/students" element={<UserManagement />} />
-            <Route path="/admin" element={<Admin />} />
-            <Route path="/admin/users" element={<AdminUsers />} />
-            <Route path="/courses/:courseId" element={<Course />} />
-        </Routes>
-    )
-}
+    const { status } = useAuth();
+    const location = useLocation();
+    const isAuthenticated = status === "authenticated";
+    const isWorkspace = location.pathname === "/workspace";
+    const mainClassName = `site-main${isWorkspace ? " site-main--workspace" : ""}`;
 
+    return (
+        <div className="site-shell">
+            {isAuthenticated && <Navbar />}
+            <main className={mainClassName}>
+                <Routes>
+                    <Route path="/" element={<HomeRedirect />} />
+                    <Route path="/login" element={<Login />} />
+                    <Route path="/profile" element={<Profile />} />
+                    <Route path="/workspace" element={<Workspace />} />
+                    <Route path="/student" element={<Student />} />
+                    <Route path="/instructor" element={<Instructor />} />
+                    <Route path="/instructor/students" element={<UserManagement />} />
+                    <Route path="/admin" element={<Admin />} />
+                    <Route path="/admin/users" element={<AdminUsers />} />
+                    <Route path="/courses/:courseId" element={<Course />} />
+                </Routes>
+            </main>
+        </div>
+    );
+}

@@ -3,8 +3,9 @@ import { Link } from "react-router";
 import type { User } from "../api/auth";
 import { coursesApi, type Course } from "../api/courses";
 import { useAuth } from "../auth";
-import StudentDetails from "../components/StudentDetails";
+import UserListItem from "../components/UserListItem";
 import { useApi } from "../hooks/useApi";
+import { useMutation } from "../hooks/useMutation";
 
 export default function UserManagement() {
     const { user } = useAuth();
@@ -29,20 +30,21 @@ export default function UserManagement() {
         error: studentsError,
         isLoading: studentsLoading,
     } = useApi(loadStudents);
+    const {
+        run: mutate,
+        error: mutationError,
+        isPending: isMutating,
+    } = useMutation();
 
-    const [enrollment, setEnrollment] = useState<Record<number, number[]>>({});
-    const [membersLoading, setMembersLoading] = useState(false);
+    const [enrollment, setEnrollment] = useState<Record<number, Set<number>>>({});
+    const [membersLoading, setMembersLoading] = useState(true);
     const [membersError, setMembersError] = useState<string | null>(null);
-    const [membersVersion, setMembersVersion] = useState(0);
     const [openStudentId, setOpenStudentId] = useState<number | null>(null);
-    const [mutationError, setMutationError] = useState<string | null>(null);
 
     useEffect(() => {
         if (!isInstructor || !courses) return;
 
         let ignore = false;
-        setMembersLoading(true);
-        setMembersError(null);
 
         Promise.all(
             courses.map(async (course) => {
@@ -55,11 +57,12 @@ export default function UserManagement() {
         )
             .then((entries) => {
                 if (ignore) return;
-                const next: Record<number, number[]> = {};
+                const next: Record<number, Set<number>> = {};
                 for (const [courseId, studentIds] of entries) {
-                    next[courseId] = [...studentIds];
+                    next[courseId] = new Set(studentIds);
                 }
                 setEnrollment(next);
+                setMembersError(null);
             })
             .catch((caught: Error) => {
                 if (!ignore) setMembersError(caught.message);
@@ -71,24 +74,28 @@ export default function UserManagement() {
         return () => {
             ignore = true;
         };
-    }, [courses, isInstructor, membersVersion]);
+    }, [courses, isInstructor]);
 
-    async function toggleEnrollment(
-        course: Course,
-        student: User,
-        isEnrolled: boolean,
-    ) {
-        setMutationError(null);
-        try {
-            if (isEnrolled) {
-                await coursesApi.removeStudent(course.id, student.id);
+    function updateEnrollment(courseId: number, studentId: number, enrolled: boolean) {
+        setEnrollment((current) => {
+            const studentIds = new Set(current[courseId] ?? []);
+            if (enrolled) {
+                studentIds.add(studentId);
             } else {
-                await coursesApi.addStudent(course.id, student.id);
+                studentIds.delete(studentId);
             }
-            setMembersVersion((version) => version + 1);
-        } catch (caught) {
-            setMutationError((caught as Error).message);
-        }
+            return { ...current, [courseId]: studentIds };
+        });
+    }
+
+    function toggleEnrollment(course: Course, student: User, isEnrolled: boolean) {
+        mutate(
+            () =>
+                isEnrolled
+                    ? coursesApi.removeStudent(course.id, student.id)
+                    : coursesApi.addStudent(course.id, student.id),
+            () => updateEnrollment(course.id, student.id, !isEnrolled),
+        );
     }
 
     if (!isInstructor) {
@@ -105,7 +112,7 @@ export default function UserManagement() {
             </p>
             <h1>Users Management</h1>
 
-            {mutationError && <p role="alert">{mutationError}</p>}
+            {mutationError && <p role="alert">{mutationError.message}</p>}
             {membersError && <p role="alert">{membersError}</p>}
             {membersLoading && <p>Loading enrollments…</p>}
 
@@ -117,54 +124,55 @@ export default function UserManagement() {
                             const isOpen = openStudentId === student.id;
                             return (
                                 <li key={student.id}>
-                                    <strong>{student.username}</strong>
-                                    {student.full_name ? ` (${student.full_name})` : ""}{" "}
-                                    <button
-                                        type="button"
-                                        onClick={() =>
+                                    <UserListItem
+                                        user={student}
+                                        isOpen={isOpen}
+                                        onToggle={() =>
                                             setOpenStudentId(isOpen ? null : student.id)
                                         }
+                                        label={
+                                            student.full_name
+                                                ? `(${student.full_name})`
+                                                : null
+                                        }
                                     >
-                                        {isOpen ? "Hide details" : "View details"}
-                                    </button>
-                                    {isOpen && (
-                                        <>
-                                            <StudentDetails student={student} />
-                                            <h3>Courses</h3>
-                                            {courses && courses.length > 0 ? (
-                                                <ul>
-                                                    {courses.map((course) => {
-                                                        const isEnrolled =
-                                                            enrollment[course.id]?.includes(
-                                                                student.id,
-                                                            ) ?? false;
-                                                        return (
-                                                            <li key={course.id}>
-                                                                {course.title}{" "}
-                                                                <button
-                                                                    type="button"
-                                                                    disabled={membersLoading}
-                                                                    onClick={() =>
-                                                                        toggleEnrollment(
-                                                                            course,
-                                                                            student,
-                                                                            isEnrolled,
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    {isEnrolled
-                                                                        ? "Remove from course"
-                                                                        : "Add to course"}
-                                                                </button>
-                                                            </li>
-                                                        );
-                                                    })}
-                                                </ul>
-                                            ) : (
-                                                <p>No courses available.</p>
-                                            )}
-                                        </>
-                                    )}
+                                        <h3>Courses</h3>
+                                        {courses && courses.length > 0 ? (
+                                            <ul>
+                                                {courses.map((course) => {
+                                                    const isEnrolled =
+                                                        enrollment[course.id]?.has(
+                                                            student.id,
+                                                        ) ?? false;
+                                                    return (
+                                                        <li key={course.id}>
+                                                            {course.title}{" "}
+                                                            <button
+                                                                type="button"
+                                                                disabled={
+                                                                    membersLoading ||
+                                                                    isMutating
+                                                                }
+                                                                onClick={() =>
+                                                                    toggleEnrollment(
+                                                                        course,
+                                                                        student,
+                                                                        isEnrolled,
+                                                                    )
+                                                                }
+                                                            >
+                                                                {isEnrolled
+                                                                    ? "Remove from course"
+                                                                    : "Add to course"}
+                                                            </button>
+                                                        </li>
+                                                    );
+                                                })}
+                                            </ul>
+                                        ) : (
+                                            <p>No courses available.</p>
+                                        )}
+                                    </UserListItem>
                                 </li>
                             );
                         })}

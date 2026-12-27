@@ -2,8 +2,9 @@ import { useCallback, useState, type SubmitEvent } from "react";
 import { Link } from "react-router";
 import { authApi, type UpdateUser, type User, type UserRole } from "../api/auth";
 import { useAuth } from "../auth";
-import StudentDetails from "../components/StudentDetails";
+import UserListItem from "../components/UserListItem";
 import { useApi } from "../hooks/useApi";
+import { useMutation } from "../hooks/useMutation";
 
 const ROLES: UserRole[] = ["student", "instructor", "admin"];
 
@@ -16,71 +17,63 @@ export default function AdminUsers() {
         [isAdmin],
     );
     const { data: users, error, isLoading, reload } = useApi(loadUsers);
+    const {
+        run: mutate,
+        error: mutationError,
+        isPending: isSaving,
+    } = useMutation();
 
-    const [editingUser, setEditingUser] = useState<User | null>(null);
+    const [editingUserId, setEditingUserId] = useState<number | null>(null);
     const [openUserId, setOpenUserId] = useState<number | null>(null);
-    const [mutationError, setMutationError] = useState<string | null>(null);
 
-    async function handleCreate(event: SubmitEvent<HTMLFormElement>) {
+    function handleCreate(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
         const formElement = event.currentTarget;
         const form = new FormData(formElement);
-        const email = String(form.get("email") ?? "").trim();
-        setMutationError(null);
-        try {
-            await authApi.createUser({
-                username: String(form.get("username") ?? "").trim(),
-                password: String(form.get("password") ?? ""),
-                full_name: String(form.get("full_name") ?? "").trim(),
-                email: email || null,
-                role: String(form.get("role")) as UserRole,
-            });
-            formElement.reset();
-            reload();
-        } catch (caught) {
-            setMutationError((caught as Error).message);
-        }
+        const newUser = {
+            ...readProfile(form),
+            password: String(form.get("password") ?? ""),
+        };
+
+        mutate(
+            () => authApi.createUser(newUser),
+            () => {
+                formElement.reset();
+                reload();
+            },
+        );
     }
 
-    async function handleUpdate(event: SubmitEvent<HTMLFormElement>, userId: number) {
+    function handleUpdate(event: SubmitEvent<HTMLFormElement>, target: User) {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
         const password = String(form.get("password") ?? "");
-        const email = String(form.get("email") ?? "").trim();
         const update: UpdateUser = {
-            username: String(form.get("username") ?? "").trim(),
-            full_name: String(form.get("full_name") ?? "").trim(),
-            email: email || null,
-            role: String(form.get("role")) as UserRole,
+            ...readProfile(form),
             disabled: form.get("disabled") === "on",
         };
         if (password) update.password = password;
-
-        setMutationError(null);
-        try {
-            await authApi.updateUser(userId, update);
-            setEditingUser(null);
-            reload();
-        } catch (caught) {
-            setMutationError((caught as Error).message);
+        // Locked inputs aren't submitted, so keep your own access as it is.
+        if (target.id === user?.id) {
+            update.role = target.role;
+            update.disabled = false;
         }
+
+        mutate(
+            () => authApi.updateUser(target.id, update),
+            () => {
+                setEditingUserId(null);
+                reload();
+            },
+        );
     }
 
-    async function handleDelete(target: User) {
+    function handleDelete(target: User) {
         if (!window.confirm(`Delete user "${target.username}"?`)) return;
-        setMutationError(null);
-        try {
-            await authApi.deleteUser(target.id);
-            if (editingUser?.id === target.id) setEditingUser(null);
-            reload();
-        } catch (caught) {
-            setMutationError((caught as Error).message);
-        }
+        mutate(() => authApi.deleteUser(target.id), reload);
     }
 
-    if (!isAdmin) {
-        return <p role="alert">Only admins can manage users.</p>;
-    }
+    if (!isAdmin) return <p role="alert">Only admins can manage users.</p>;
     if (isLoading) return <p>Loading…</p>;
     if (error) return <p role="alert">{error.message}</p>;
 
@@ -91,28 +84,21 @@ export default function AdminUsers() {
             </p>
             <h1>Users Management</h1>
 
-            {mutationError && <p role="alert">{mutationError}</p>}
+            {mutationError && <p role="alert">{mutationError.message}</p>}
 
             <section className="create-user">
                 <h2>Create User</h2>
                 <form onSubmit={handleCreate}>
-                    <input name="username" placeholder="Username" required />
+                    <ProfileFields />
                     <input
                         name="password"
                         type="password"
                         placeholder="Password"
                         required
                     />
-                    <input name="full_name" placeholder="Full name" required />
-                    <input name="email" type="email" placeholder="Email" required />
-                    <select name="role" defaultValue="student">
-                        {ROLES.map((role) => (
-                            <option key={role} value={role}>
-                                {role}
-                            </option>
-                        ))}
-                    </select>
-                    <button type="submit">Create User</button>
+                    <button type="submit" disabled={isSaving}>
+                        Create User
+                    </button>
                 </form>
             </section>
 
@@ -120,108 +106,160 @@ export default function AdminUsers() {
                 <h2>All Users</h2>
                 {users && users.length > 0 ? (
                     <ul>
-                        {users.map((listedUser) =>
-                            editingUser?.id === listedUser.id ? (
+                        {users.map((listedUser) => {
+                            const isSelf = user?.id === listedUser.id;
+                            const isOpen = openUserId === listedUser.id;
+
+                            return (
                                 <li key={listedUser.id}>
-                                    <form
-                                        key={`edit-${listedUser.id}`}
-                                        onSubmit={(event) =>
-                                            handleUpdate(event, listedUser.id)
-                                        }
-                                    >
-                                        <input
-                                            name="username"
-                                            defaultValue={listedUser.username}
-                                            required
+                                    {editingUserId === listedUser.id ? (
+                                        <EditUserForm
+                                            user={listedUser}
+                                            isSelf={isSelf}
+                                            isSaving={isSaving}
+                                            onSubmit={(event) =>
+                                                handleUpdate(event, listedUser)
+                                            }
+                                            onCancel={() => setEditingUserId(null)}
                                         />
-                                        <input
-                                            name="full_name"
-                                            defaultValue={listedUser.full_name ?? ""}
-                                            required
+                                    ) : (
+                                        <UserListItem
+                                            user={listedUser}
+                                            isOpen={isOpen}
+                                            onToggle={() =>
+                                                setOpenUserId(
+                                                    isOpen ? null : listedUser.id,
+                                                )
+                                            }
+                                            label={
+                                                <>
+                                                    ({listedUser.role})
+                                                    {listedUser.disabled
+                                                        ? " [disabled]"
+                                                        : ""}
+                                                </>
+                                            }
+                                            actions={
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setEditingUserId(listedUser.id)
+                                                        }
+                                                    >
+                                                        Edit
+                                                    </button>{" "}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            handleDelete(listedUser)
+                                                        }
+                                                        disabled={isSelf || isSaving}
+                                                    >
+                                                        Delete
+                                                    </button>
+                                                </>
+                                            }
                                         />
-                                        <input
-                                            name="email"
-                                            type="email"
-                                            defaultValue={listedUser.email ?? ""}
-                                            required
-                                        />
-                                        <select
-                                            name="role"
-                                            defaultValue={listedUser.role}
-                                        >
-                                            {ROLES.map((role) => (
-                                                <option key={role} value={role}>
-                                                    {role}
-                                                </option>
-                                            ))}
-                                        </select>
-                                        <label>
-                                            <input
-                                                type="checkbox"
-                                                name="disabled"
-                                                defaultChecked={Boolean(
-                                                    listedUser.disabled,
-                                                )}
-                                            />
-                                            Disabled
-                                        </label>
-                                        <input
-                                            name="password"
-                                            type="password"
-                                            placeholder="New password (optional)"
-                                        />
-                                        <button type="submit">Save</button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setEditingUser(null)}
-                                        >
-                                            Cancel
-                                        </button>
-                                    </form>
-                                </li>
-                            ) : (
-                                <li key={listedUser.id}>
-                                    <strong>{listedUser.username}</strong> (
-                                    {listedUser.role})
-                                    {listedUser.disabled ? " [disabled]" : ""}{" "}
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            setOpenUserId(
-                                                openUserId === listedUser.id
-                                                    ? null
-                                                    : listedUser.id,
-                                            )
-                                        }
-                                    >
-                                        {openUserId === listedUser.id
-                                            ? "Hide details"
-                                            : "View details"}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setEditingUser(listedUser)}
-                                    >
-                                        Edit
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleDelete(listedUser)}
-                                        disabled={user?.id === listedUser.id}
-                                    >
-                                        Delete
-                                    </button>
-                                    {openUserId === listedUser.id && (
-                                        <StudentDetails student={listedUser} />
                                     )}
                                 </li>
-                            ),
-                        )}
+                            );
+                        })}
                     </ul>
                 ) : (
                     <p>No users found.</p>
                 )}
             </section>
         </>
+    );
+}
+
+/** Reads the fields shared by the create and edit forms. */
+function readProfile(form: FormData) {
+    const text = (name: string) => String(form.get(name) ?? "").trim();
+    return {
+        username: text("username"),
+        full_name: text("full_name"),
+        email: text("email"),
+        role: text("role") as UserRole,
+    };
+}
+
+/** Inputs shared by the create and edit forms. Pass `user` to prefill them. */
+function ProfileFields({ user, lockRole }: { user?: User; lockRole?: boolean }) {
+    return (
+        <>
+            <input
+                name="username"
+                placeholder="Username"
+                defaultValue={user?.username}
+                required
+            />
+            <input
+                name="full_name"
+                placeholder="Full name"
+                defaultValue={user?.full_name ?? ""}
+                required
+            />
+            <input
+                name="email"
+                type="email"
+                placeholder="Email"
+                defaultValue={user?.email ?? ""}
+            />
+            <select
+                name="role"
+                defaultValue={user?.role ?? "student"}
+                disabled={lockRole}
+            >
+                {ROLES.map((role) => (
+                    <option key={role} value={role}>
+                        {role}
+                    </option>
+                ))}
+            </select>
+        </>
+    );
+}
+
+interface EditUserFormProps {
+    user: User;
+    isSelf: boolean;
+    isSaving: boolean;
+    onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
+    onCancel: () => void;
+}
+
+function EditUserForm({
+    user,
+    isSelf,
+    isSaving,
+    onSubmit,
+    onCancel,
+}: EditUserFormProps) {
+    return (
+        <form onSubmit={onSubmit}>
+            <ProfileFields user={user} lockRole={isSelf} />
+            <label>
+                <input
+                    type="checkbox"
+                    name="disabled"
+                    defaultChecked={Boolean(user.disabled)}
+                    disabled={isSelf}
+                />
+                Disabled
+            </label>
+            <input
+                name="password"
+                type="password"
+                placeholder="New password (optional)"
+            />
+            <button type="submit" disabled={isSaving}>
+                Save
+            </button>
+            <button type="button" onClick={onCancel}>
+                Cancel
+            </button>
+        </form>
     );
 }

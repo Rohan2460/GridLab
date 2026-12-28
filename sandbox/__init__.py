@@ -1,5 +1,5 @@
-from .sandbox import Sandbox, TerminalSession
+from .sandbox import get_terminal, container_create_file, TerminalSession, STUDENT_WORKSPACE_PATH
 
 __all__ = [
-    Sandbox, TerminalSession
+    get_terminal, container_create_file, TerminalSession, STUDENT_WORKSPACE_PATH
 ]

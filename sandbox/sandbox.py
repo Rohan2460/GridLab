@@ -8,6 +8,7 @@ import asyncio
 import pty
 import termios
 from dataclasses import dataclass
+from pathlib import Path
 
 # create the container using a script first ???
 # maybe use separate container volume  
@@ -27,7 +28,13 @@ On websocket connection
 
 """
 
+volume_path = Path("../gridlab_workspace").resolve()
+if not volume_path.exists():
+    raise ValueError("Volume not found")
+
+STUDENT_WORKSPACE_PATH = volume_path
 CONTAINER_NAME = "lab-sandbox"
+print(STUDENT_WORKSPACE_PATH)
 
 @dataclass
 class TerminalSession:
@@ -48,43 +55,70 @@ class TerminalSession:
             await self.process.wait()
 
 
-class Sandbox:
-    container_name = CONTAINER_NAME
+def container_sync():
+    with podman.PodmanClient() as client:
+        if not client.ping():
+            print("Podman API not running")
+            sys.exit(1)
 
-    def container_sync(self):
-        with podman.PodmanClient() as client:
-            if not client.ping():
-                print("Podman API not running")
-                sys.exit(1)
+        if client.containers.exists(CONTAINER_NAME):
+            container = client.containers.get(CONTAINER_NAME)
+            if container.status != "running":
+                print("Starting container")
+                container.start()
+        else:
+            print("Container not found.")
+            sys.exit(1)
 
-            if client.containers.exists(self.container_name):
-                container = client.containers.get(self.container_name)
-                if container.status != "running":
-                    print("Starting container")
-                    container.start()
-            else:
-                print("Container not found.")
-                sys.exit(1)
+async def setup_workspace(username):
+    await asyncio.to_thread(container_sync)
 
-    async def setup_workspace(self):
-        await asyncio.to_thread(self.container_sync)
+    command = (
+        f"id -u {username} 1>/dev/null 2>&1 || "
+        f"adduser -D -s /biin/sh {username}"
+    )
 
-    async def get_terminal(self) -> TerminalSession:
-        command = ["podman", "exec", "-it", f"{self.container_name}", "/bin/sh"]
-        await self.setup_workspace()
+    with podman.PodmanClient() as client:
+        container = client.containers.get(CONTAINER_NAME)
+        exit_code, output = container.exec_run(["/bin/sh", "-c", command])
 
-        master_fd, slave_fd = pty.openpty()
-        process = await asyncio.subprocess.create_subprocess_exec(
-            *command,
-            stdin=slave_fd,
-            stdout=slave_fd,
-            stderr=slave_fd,
-            start_new_session=True
-        )
-        os.close(slave_fd)
+        if exit_code != 0:
+            raise RuntimeError("Failed to create user in container")
 
-        return TerminalSession(fd=master_fd, process=process)
 
+async def get_terminal(username: str) -> TerminalSession:
+    username = username.replace(" ", "_")       # TODO: better validation
+    await setup_workspace(username)
+
+    command = ["podman", "exec", "-it", "-u", username, "-w", f"/home/{username}", CONTAINER_NAME, "/bin/sh"]
+
+    master_fd, slave_fd = pty.openpty()
+    process = await asyncio.subprocess.create_subprocess_exec(
+        *command,
+        stdin=slave_fd,
+        stdout=slave_fd,
+        stderr=slave_fd,
+        start_new_session=True
+    )
+    os.close(slave_fd)
+
+    return TerminalSession(fd=master_fd, process=process)
+
+
+
+def container_create_file(filename, username):
+    container_sync()
+
+    with podman.PodmanClient() as client:
+        container = client.containers.get(CONTAINER_NAME)
+
+        # horrible stupid hack ,  till i figure out permissions
+        command = f"touch {filename} && chmod 766 {filename}"
+        status, output = container.exec_run(["/bin/sh", "-c", command], user=username, workdir=f"/home/{username}")
+
+        if status != 0:
+            raise RuntimeError("Failed to create file for user ", output)
+        
 
 """
 Notes 
@@ -94,3 +128,4 @@ user start_new_session=True
 setsid 
 
 """
+# TODO: Proper shutdown 

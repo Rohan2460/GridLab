@@ -2,5 +2,7 @@
 .venv
 __pycache__
 node_modules/
+node_modules-mine
 *.db
 .vscode
+gridlab_workspace

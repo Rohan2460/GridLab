@@ -1,21 +1,24 @@
 import errno
 import json
 import os
-from fastapi import FastAPI, Request, Depends, HTTPException, WebSocket
+from fastapi import FastAPI, Request, Depends, HTTPException, WebSocket, WebSocketException, status
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.responses import HTMLResponse
 from pathlib import Path
 from sqlalchemy import select
+
+from api.models.Model import UserSession
 from .models import *
 from .routers import course, activity, workspace, auth, users
 from typing import Annotated
 import asyncio
 import sys
-from sandbox import Sandbox
+import sandbox
+from .auth import get_current_user
+from .db.session import DBSession
+from api.schemas.user import UserData
 
-
-sandbox = Sandbox()
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -30,17 +33,25 @@ app.include_router(auth.router, tags=["auth"])
 app.include_router(users.router, tags=["users"])
 app.include_router(course.router, tags=["course"])
 app.include_router(activity.router, tags=["activity"])
+app.include_router(workspace.router, tags=["workspace"])
 
-# app.include_router(workspace.router, prefix="/workspaces", tags=["workspace"])
+
+def get_ws_user(ws: WebSocket, db: DBSession) -> UserData:
+    token = ws.cookies.get("token")
+    user = db.scalar(select(UserSession).where(UserSession.token == token)).user
+
+    if not user:
+        raise WebSocketException(status.WS_1008_POLICY_VIOLATION)
+    return user
 
 
 # Websocket for terminal 
 @app.websocket("/ws/terminal")
-async def terminal_websocket(ws: WebSocket):
+async def terminal_websocket(ws: WebSocket, user: UserData = Depends(get_ws_user)):
     await ws.accept()
-    print("accepted")
+    print("accepted ", user.username, user.id)
 
-    terminal = await sandbox.get_terminal()
+    terminal = await sandbox.get_terminal(user.username)
     
     loop = asyncio.get_running_loop()
 

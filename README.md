@@ -21,11 +21,14 @@ npm run dev
 
 Podman 
 
+Base container used as sandbox
 ```
-# Base container used as sandbox
-podman create --name lab-sandbox --init alpine:3.25.1 sleep 300
+mkdir gridlab_workspace
+podman create --name lab-sandbox --init -v ./gridlab_workspace:/home alpine:3.25.1 sleep 300
 
-# Start podman API service
+```
+Start podman API service
+```
 podman system service -t 0 
 ```
 ---

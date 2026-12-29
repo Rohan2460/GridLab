@@ -1,16 +1,19 @@
 import { useEffect, useRef } from "react";
+import { EditorState } from "@codemirror/state";
 import { EditorView, basicSetup } from "codemirror";
 import { cpp } from "@codemirror/lang-cpp";
 
 
 interface CodeEditorProps {
     initialCode: string;
-    onChange: (code: string) => void;
+    onChange?: (code: string) => void;
+    readOnly?: boolean;
 }
 
 export default function CodeEditor({
     initialCode,
-    onChange
+    onChange,
+    readOnly = false,
 }: CodeEditorProps) {
 
     // 1. Reference to the HTML element
@@ -37,13 +40,15 @@ export default function CodeEditor({
             extensions: [
                 basicSetup,
                 cpp(),
+                EditorState.readOnly.of(readOnly),
+                EditorView.editable.of(!readOnly),
 
                 // Detect changes
                 EditorView.updateListener.of((update) => {
 
                     if (update.docChanged) {
                         const code = update.state.doc.toString();
-                        onChangeRef.current(code);
+                        onChangeRef.current?.(code);
                     }
 
                 })
@@ -58,7 +63,7 @@ export default function CodeEditor({
             editor.destroy();
         };
 
-    }, []);
+    }, [initialCode, readOnly]);
 
     // 4. React renders this element
     return (

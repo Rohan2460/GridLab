@@ -1,0 +1,164 @@
+.submissions-subtitle {
+    margin-bottom: 20px;
+
+    color: var(--color-text-muted);
+}
+
+.submission-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+
+    margin-bottom: 16px;
+}
+
+.submission-status-filter {
+    color: var(--color-text-muted);
+}
+
+.submission-list ul {
+    margin: 0;
+    padding: 0;
+
+    list-style: none;
+}
+
+.submission-list li {
+    margin: 0;
+}
+
+.submission-row {
+    padding: 16px 0;
+
+    border-bottom: 1px solid var(--color-border);
+}
+
+.submission-row:first-child {
+    padding-top: 0;
+}
+
+.submission-row:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.submission-row-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+}
+
+.submission-time {
+    margin: 4px 0 0;
+
+    color: var(--color-text-muted);
+    font-size: 0.85rem;
+}
+
+.submission-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.submission-status-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    color: var(--color-text-muted);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.submission-error {
+    margin: 8px 0 0;
+
+    color: var(--color-danger);
+    font-size: 0.85rem;
+}
+
+.review-student {
+    margin-bottom: 20px;
+
+    color: var(--color-text-muted);
+    font-size: 0.9rem;
+}
+
+.review-section {
+    margin-bottom: 20px;
+}
+
+.review-file {
+    padding: 16px 0;
+
+    border-bottom: 1px solid var(--color-border);
+}
+
+.review-file:first-of-type {
+    padding-top: 0;
+}
+
+.review-file:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.review-file h3 {
+    margin: 0 0 10px;
+
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.95rem;
+}
+
+.review-code-editor {
+    height: 340px;
+    overflow: hidden;
+
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+}
+
+.review-code-editor .editor-container {
+    height: 100%;
+}
+
+.review-code-editor .cm-editor {
+    height: 100%;
+    font-size: 14px;
+}
+
+.review-output-section {
+    margin-bottom: 0;
+}
+
+.review-output {
+    min-height: 100px;
+    max-height: 420px;
+    margin: 0;
+    padding: 14px;
+    overflow: auto;
+
+    border: 1px solid #374151;
+    border-radius: var(--radius-sm);
+    background: #111827;
+
+    color: #e5e7eb;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+@media (max-width: 640px) {
+    .submission-row-main {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}

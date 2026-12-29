@@ -11,7 +11,7 @@ export default function Student() {
         <>
             <h1>Student Page</h1>
             <div className="course-list">
-                <p>My Courses</p>
+                <h2>My Courses</h2>
                 {courses && courses.length > 0 ? (
                     <ul>
                         {courses.map((course) => (

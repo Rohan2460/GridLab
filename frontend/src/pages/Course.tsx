@@ -24,6 +24,7 @@ export default function Course() {
     const { user } = useAuth();
     const courseId = Number(params.courseId);
     const isInstructor = user?.role === "instructor";
+    const isStudent = user?.role === "student";
     const backPath = homePathForRole(user?.role);
 
     const loadCourse = useCallback(() => coursesApi.get(courseId), [courseId]);
@@ -197,8 +198,23 @@ export default function Course() {
                                             ? `Due: ${new Date(activity.due_on).toLocaleString()}`
                                             : "No due date"}
                                     </p>
+                                    {isStudent && (
+                                        <Link
+                                            className="button button-primary"
+                                            to={`/workspace/${activity.id}`}
+                                            state={{ backTo: `/courses/${courseId}` }}
+                                        >
+                                            Open Workspace
+                                        </Link>
+                                    )}
                                     {isInstructor && (
                                         <>
+                                            <Link
+                                                className="button"
+                                                to={`/courses/${courseId}/activities/${activity.id}/submissions`}
+                                            >
+                                                View Submissions
+                                            </Link>{" "}
                                             <button
                                                 type="button"
                                                 onClick={() => setEditingActivity(activity)}
@@ -246,15 +262,23 @@ export default function Course() {
                                                     : null
                                             }
                                             actions={
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        handleRemoveStudent(student)
-                                                    }
-                                                    disabled={isPending}
-                                                >
-                                                    Remove
-                                                </button>
+                                                <>
+                                                    <Link
+                                                        className="button"
+                                                        to={`/courses/${courseId}/submissions?status=draft,pending&student=${student.id}`}
+                                                    >
+                                                        View Submissions
+                                                    </Link>{" "}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            handleRemoveStudent(student)
+                                                        }
+                                                        disabled={isPending}
+                                                    >
+                                                        Remove
+                                                    </button>
+                                                </>
                                             }
                                         />
                                     </li>

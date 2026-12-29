@@ -25,10 +25,11 @@ import api.exceptions as Fail
 import sandbox
 
 class SubmissionResponse(BaseModel):
+    id: int
     activity_id: int
     user_id: int
     status: SubmissionStatus
-    submitted_at: datetime
+    submitted_at: datetime | None
 
 router = APIRouter()
 

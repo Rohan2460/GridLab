@@ -1,16 +1,28 @@
-import { Link, NavLink, useNavigate } from "react-router";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { homePathForRole, useAuth } from "../auth";
 import { useMutation } from "../hooks/useMutation";
 import "./Navbar.css";
 
-export default function Navbar() {
+export type WorkspaceNavActions = {
+    onSubmit: () => void;
+};
+
+interface NavbarProps {
+    workspaceActions?: WorkspaceNavActions | null;
+}
+
+export default function Navbar({ workspaceActions }: NavbarProps) {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
+    const location = useLocation();
     const { run: logoutRequest, error, isPending } = useMutation();
 
     if (!user) return null;
 
     const homePath = homePathForRole(user.role);
+    const isWorkspace = location.pathname.startsWith("/workspace");
+    const workspaceBackPath =
+        (location.state as { backTo?: string } | null)?.backTo ?? homePath;
 
     return (
         <header className="navbar">
@@ -22,23 +34,37 @@ export default function Navbar() {
                     <span>GridLab</span>
                 </Link>
 
-                <nav className="navbar-nav" aria-label="Main navigation">
-                    <NavLink to={homePath} end className="navbar-link">
-                        Home
-                    </NavLink>
-                    <NavLink to="/workspace" className="navbar-link">
-                        Workspace
-                    </NavLink>
-                    <NavLink to="/profile" className="navbar-link">
-                        Profile
-                    </NavLink>
-                </nav>
+                {isWorkspace ? (
+                    <Link to={workspaceBackPath} className="navbar-back">
+                        <span aria-hidden="true">←</span>
+                        Back to activities
+                    </Link>
+                ) : (
+                    <nav className="navbar-nav" aria-label="Main navigation">
+                        <NavLink to={homePath} end className="navbar-link">
+                            Home
+                        </NavLink>
+                        <NavLink to="/profile" className="navbar-link">
+                            Profile
+                        </NavLink>
+                    </nav>
+                )}
 
                 <div className="navbar-account">
                     {error && (
                         <span className="navbar-error" role="alert">
                             {error.message}
                         </span>
+                    )}
+                    {isWorkspace && (
+                        <button
+                            type="button"
+                            className="navbar-submit"
+                            onClick={() => workspaceActions?.onSubmit()}
+                            disabled={!workspaceActions}
+                        >
+                            Submit
+                        </button>
                     )}
                     <div className="navbar-user">
                         <span className="navbar-user-name">

@@ -131,7 +131,8 @@ class Submission(Base):
     status: Mapped[SubmissionStatus] = mapped_column(
         enum_column(SubmissionStatus, "submission_status")
     )
-    path: Mapped[str] = mapped_column(String(500))
+    # TODO: what to do with this path field
+    # path: Mapped[str] = mapped_column(String(500))
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     activity: Mapped["Activity | None"] = relationship(back_populates="submissions")

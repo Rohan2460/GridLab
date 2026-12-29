@@ -5,18 +5,19 @@ from fastapi import FastAPI, Request, Depends, HTTPException, WebSocket, WebSock
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.responses import HTMLResponse
+from fastapi.concurrency import run_in_threadpool
 from pathlib import Path
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-from api.models.Model import UserSession
 from .models import *
-from .routers import course, activity, workspace, auth, users
+from .routers import course, activity, workspace, auth, users, submissons
 from typing import Annotated
 import asyncio
 import sys
 import sandbox
 from .auth import get_current_user
-from .db.session import DBSession
+from .db.session import DBSession, SessionLocal
 from api.schemas.user import UserData
 
 
@@ -34,6 +35,7 @@ app.include_router(users.router, tags=["users"])
 app.include_router(course.router, tags=["course"])
 app.include_router(activity.router, tags=["activity"])
 app.include_router(workspace.router, tags=["workspace"])
+app.include_router(submissons.router, tags=["submissions"])
 
 
 def get_ws_user(ws: WebSocket, db: DBSession) -> UserData:
@@ -45,13 +47,30 @@ def get_ws_user(ws: WebSocket, db: DBSession) -> UserData:
     return user
 
 
+
+def get_activity_path(activity_id: int):
+    with SessionLocal() as db:
+        activity = db.get(Activity, activity_id)
+        if not activity: 
+            return None
+
+        couse_code = activity.course.code
+        path = f"{couse_code}/{activity_id}"
+        return path
+
+
 # Websocket for terminal 
 @app.websocket("/ws/terminal")
-async def terminal_websocket(ws: WebSocket, user: UserData = Depends(get_ws_user)):
+async def terminal_websocket(activity_id: int, ws: WebSocket, user: UserData = Depends(get_ws_user)):
+
+    activity_path = await run_in_threadpool(get_activity_path, activity_id)
+    if not activity_path:
+        raise WebSocketException("Activity not found")
+
     await ws.accept()
     print("accepted ", user.username, user.id)
 
-    terminal = await sandbox.get_terminal(user.username)
+    terminal = await sandbox.get_terminal(user.username, activity_path)
     
     loop = asyncio.get_running_loop()
 

@@ -3,6 +3,7 @@
 __pycache__
 node_modules/
 node_modules-mine
+node_modules-vm
 *.db
 .vscode
 gridlab_workspace

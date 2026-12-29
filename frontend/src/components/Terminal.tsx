@@ -27,7 +27,7 @@ export default function Terminal() {
 
         // Establish WebSocket connection
         const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-        const ws = new WebSocket(`${protocol}//${location.host}/ws/terminal`);
+        const ws = new WebSocket(`${protocol}//${location.host}/ws/terminal?activity_id=1`);
 
         ws.binaryType = "arraybuffer";
 

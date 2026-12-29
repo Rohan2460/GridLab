@@ -70,6 +70,7 @@ def container_sync():
             print("Container not found.")
             sys.exit(1)
 
+# TODO: if the home dir gets deleted it but user exits, it fails to load, fix
 async def setup_workspace(username):
     await asyncio.to_thread(container_sync)
 
@@ -86,11 +87,26 @@ async def setup_workspace(username):
             raise RuntimeError("Failed to create user in container")
 
 
-async def get_terminal(username: str) -> TerminalSession:
+async def get_terminal(username: str, path: str) -> TerminalSession:
     username = username.replace(" ", "_")       # TODO: better validation
     await setup_workspace(username)
 
-    command = ["podman", "exec", "-it", "-u", username, "-w", f"/home/{username}", CONTAINER_NAME, "/bin/sh"]
+    with podman.PodmanClient() as client:
+        container = client.containers.get(CONTAINER_NAME)
+        print(path, "-" * 10)
+        exit_code, _ = container.exec_run(
+            ["/bin/sh", "-c", f"mkdir -p {path} && touch {path}/output && chmod 766 {path}/output"]
+            , workdir=f"/home/{username}"
+            , user=username)
+        
+        # this is horrible TODO fix thissssssssss
+        print(_)
+
+        if exit_code != 0:
+            raise RuntimeError("Failed to create user in container")
+
+
+    command = ["podman", "exec", "-it", "-u", username, "-w", f"/home/{username}/{path}", CONTAINER_NAME, "/bin/sh"]
 
     master_fd, slave_fd = pty.openpty()
     process = await asyncio.subprocess.create_subprocess_exec(
@@ -106,14 +122,17 @@ async def get_terminal(username: str) -> TerminalSession:
 
 
 
-def container_create_file(filename, username):
+def container_create_file(filename, path, username):
     container_sync()
 
     with podman.PodmanClient() as client:
         container = client.containers.get(CONTAINER_NAME)
 
         # horrible stupid hack ,  till i figure out permissions
-        command = f"touch {filename} && chmod 766 {filename}"
+        command = (
+            f"cd {path} && "
+            f"touch {filename} && chmod 766 {filename}"
+            )
         status, output = container.exec_run(["/bin/sh", "-c", command], user=username, workdir=f"/home/{username}")
 
         if status != 0:

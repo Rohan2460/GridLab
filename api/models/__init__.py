@@ -5,7 +5,8 @@ from api.models.Model import (
     Submission,
     Course,
     CourseMembership,
-    Workspace
+    Workspace,
+    UserSession
 )
 from api.models.enums import (
     UserRole,
@@ -25,5 +26,6 @@ __all__ = [
     "CourseStatus",
     "ActivityType",
     "SubmissionStatus",
-    "Workspace"
+    "Workspace",
+    "UserSession"
 ]
